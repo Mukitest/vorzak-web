@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VORZAK — Espace joueur</title>
+<meta name="description" content="VORZAK par AquaStudio : télécharge le launcher, suis ton classement, tes notifications et le calendrier de l'Avent.">
+<style>
+:root{
+  --bg:#05080c; --surface:#0a0f16; --panel:#0f161f; --card:#0d141d; --icon:#0a1119; --nav:#070b11;
+  --border:#151f2b; --border2:#1d2b3b; --metal:#14202c;
+  --cyan:#00b8ff; --cyan2:#00e5ff; --cyan3:#006c9e; --red:#e6192e; --red2:#ff2a3f; --red3:#9e0e1d;
+  --white:#fff; --silver:#8a9baf; --dim:#5b6b7e; --green:#39ff14; --gold:#ffd166; --amber:#ffb020;
+  --ui:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif; --mono:Consolas,"Cascadia Mono","SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--white);font-family:var(--ui);overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+a{color:inherit;text-decoration:none}
+::selection{background:var(--cyan3)}
+::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:var(--border2);border-radius:8px}::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- SCÈNE (fond animé façon launcher) ---------- */
+.stage{position:fixed;inset:0;overflow:hidden;z-index:0}
+.stage .sky{position:absolute;inset:0;background:
+  radial-gradient(1200px 600px at 78% 112%,rgba(230,25,46,.42),transparent 60%),
+  radial-gradient(900px 520px at 12% -10%,rgba(0,184,255,.16),transparent 60%),
+  radial-gradient(700px 400px at 50% 120%,rgba(158,14,29,.55),transparent 70%),
+  linear-gradient(180deg,#05080c 0%,#070b11 55%,#12060a 100%)}
+.stage .moon{position:absolute;left:52%;top:9%;width:130px;height:130px;border-radius:50%;
+  background:radial-gradient(circle at 38% 35%,#ffd9d9,#ff5a5a 45%,#7a0b16 75%);box-shadow:0 0 90px 30px rgba(255,42,63,.28);opacity:.85}
+.stage svg{position:absolute;left:0;right:0;bottom:0;width:100%;height:46%}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.fog{position:absolute;left:-20%;right:-20%;bottom:-5%;height:45%;background:
+  radial-gradient(closest-side,rgba(255,42,63,.14),transparent),radial-gradient(closest-side,rgba(138,155,175,.08),transparent);
+  background-size:60% 100%,45% 80%;background-repeat:repeat-x;animation:fog 60s linear infinite;filter:blur(8px)}
+@keyframes fog{to{transform:translateX(25%)}}
+.scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px);pointer-events:none}
+.vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.75) 100%);pointer-events:none}
+
+/* ---------- STRUCTURE ---------- */
+.app{position:relative;z-index:1;height:100%;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;gap:12px;padding:14px 20px;height:84px}
+.chip{display:flex;align-items:center;gap:12px;padding:8px 18px 8px 8px;background:rgba(10,15,22,.82);border:1px solid var(--border);
+  border-radius:14px;backdrop-filter:blur(6px);transition:.2s;min-width:230px}
+.chip:hover{border-color:var(--cyan3);background:rgba(15,22,31,.92)}
+.chip .nm{font-size:16px;font-weight:700;line-height:1.2}
+.chip .st{font:11px var(--mono);color:var(--silver)}
+.chip .st.on{color:var(--green)}
+.spacer{flex:1}
+.ibtn{position:relative;width:56px;height:56px;border-radius:12px;background:rgba(10,15,22,.82);border:1px solid var(--border);
+  font-size:23px;color:var(--silver);display:grid;place-items:center;transition:.18s;backdrop-filter:blur(6px)}
+.ibtn:hover{background:var(--panel);border-color:var(--cyan3);color:var(--white);transform:translateY(-1px)}
+.ibtn.active{border-color:var(--cyan);color:var(--cyan2);box-shadow:0 0 0 1px var(--cyan3),0 0 22px rgba(0,184,255,.25)}
+.ibtn .dot{position:absolute;top:-5px;right:-5px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--red2);
+  color:#fff;font:700 11px/20px var(--ui);box-shadow:0 0 12px rgba(255,42,63,.7);display:none}
+.ibtn .dot.show{display:block;animation:pop .35s ease}
+@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.15)}}
+.tip{position:absolute;top:64px;left:50%;transform:translateX(-50%) translateY(-4px);background:var(--panel);border:1px solid var(--border2);
+  color:#fff;font:700 11px var(--ui);padding:5px 9px;border-radius:7px;white-space:nowrap;opacity:0;pointer-events:none;transition:.15s;z-index:5}
+.ibtn:hover .tip{opacity:1;transform:translateX(-50%)}
+
+.main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:24px;padding:10px 40px 18px;min-height:0}
+.hero{display:flex;flex-direction:column;justify-content:center;min-height:0}
+.logo{font-size:clamp(56px,9vw,120px);font-weight:800;letter-spacing:.06em;line-height:.95;
+  text-shadow:0 0 40px rgba(255,42,63,.35),0 6px 0 rgba(0,0,0,.5);animation:flick 7s infinite}
+@keyframes flick{0%,96%,100%{opacity:1}97%{opacity:.75}98%{opacity:1}99%{opacity:.85}}
+.sub{font:700 13px var(--mono);color:var(--cyan2);letter-spacing:.22em;margin-top:12px}
+.lead{max-width:560px;color:var(--silver);font-size:15px;line-height:1.6;margin-top:18px}
+.status{font:12px var(--mono);color:var(--silver);margin-top:28px;display:flex;align-items:center;gap:8px}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
+.actions{display:flex;gap:14px;margin-top:14px;flex-wrap:wrap}
+.play{width:280px;height:60px;border-radius:8px;background:linear-gradient(180deg,#00c8ff,#0090d0);color:#001018;font-size:22px;font-weight:800;
+  letter-spacing:.06em;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 10px 30px rgba(0,184,255,.25),inset 0 1px 0 rgba(255,255,255,.35);
+  transition:.18s;position:relative;overflow:hidden}
+.play:hover{transform:translateY(-2px);box-shadow:0 14px 36px rgba(0,229,255,.38),inset 0 1px 0 rgba(255,255,255,.4)}
+.play::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);
+  transform:skewX(-20deg);animation:shine 4.5s infinite}
+@keyframes shine{0%,70%{left:-60%}100%{left:130%}}
+.ghost{height:60px;padding:0 24px;border-radius:8px;border:1px solid var(--border2);background:rgba(10,15,22,.75);font-weight:700;font-size:14px;
+  letter-spacing:.05em;display:flex;align-items:center;gap:10px;transition:.18s}
+.ghost:hover{border-color:#5865f2;background:rgba(88,101,242,.14)}
+.small{font-size:12px;color:var(--dim);margin-top:12px}
+
+/* ---------- COLONNE DROITE ---------- */
+.side{display:flex;flex-direction:column;gap:14px;min-height:0;overflow:auto;padding:4px 4px 4px 0}
+.card{background:rgba(13,20,29,.86);border:1px solid var(--border);border-radius:16px;backdrop-filter:blur(8px)}
+.card h3{font:700 10px var(--mono);letter-spacing:.2em;color:var(--cyan2);padding:14px 16px 0}
+.prof{padding:16px;display:flex;gap:14px;align-items:center}
+.grade{display:inline-block;font:800 10px var(--ui);letter-spacing:.08em;padding:3px 8px;border-radius:6px;margin-top:5px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0 16px 16px}
+.stat{background:var(--icon);border:1px solid var(--border);border-radius:10px;padding:9px 6px;text-align:center}
+.stat b{display:block;font-size:17px}.stat span{font:700 9px var(--mono);color:var(--silver);letter-spacing:.08em}
+.news{padding:10px 12px 12px;display:flex;flex-direction:column;gap:10px}
+.nitem{display:block;border-radius:12px;overflow:hidden;background:var(--icon);border:1px solid var(--border);transition:.18s;animation:in .4s ease both}
+.nitem:hover{border-color:var(--cyan3);transform:translateY(-1px)}
+.nitem .img{height:120px;background:#0a1119 center/cover no-repeat}
+.nitem .tx{padding:10px 12px}
+.nitem b{font-size:14px}.nitem p{color:var(--silver);font-size:12px;line-height:1.5;margin-top:3px}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.mini-rank{padding:8px 12px 12px}
+.rrow{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:9px}
+.rrow.me{background:rgba(0,184,255,.1);border:1px solid var(--cyan3)}
+.rrow .n{width:26px;font:800 13px var(--mono);color:var(--silver);text-align:center}
+.rrow .p{flex:1;font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rrow .v{font:700 13px var(--mono);color:var(--cyan2)}
+
+/* ---------- AVATAR ---------- */
+.av{position:relative;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:800;color:#fff;overflow:hidden;
+  box-shadow:0 0 0 2px var(--ring,var(--cyan)),0 0 14px color-mix(in srgb,var(--ring,var(--cyan)) 45%,transparent)}
+.av img{width:100%;height:100%;object-fit:cover}
+
+/* ---------- TICKER ---------- */
+.ticker{height:30px;display:flex;align-items:center;background:rgba(7,11,17,.92);border-top:1px solid var(--border);overflow:hidden;flex:none}
+.ticker .tag{font:700 9px var(--mono);letter-spacing:.2em;color:var(--red2);padding:0 14px 0 18px;border-right:1px solid var(--border2);height:100%;display:flex;align-items:center;flex:none}
+.ticker .rail{flex:1;overflow:hidden;white-space:nowrap;mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.ticker .run{display:inline-block;padding-left:20px;animation:tick linear infinite;font-size:12px;color:var(--silver)}
+.ticker .run span{margin-right:48px}.ticker .run span::before{content:"◆";color:var(--red2);margin-right:12px;font-size:9px}
+@keyframes tick{to{transform:translateX(-50%)}}
+.foot{flex:none;display:flex;justify-content:space-between;padding:6px 18px;font:700 11px var(--mono);color:var(--dim);background:rgba(5,8,12,.95)}
+
+/* ---------- PANNEAU LATÉRAL (pages du launcher) ---------- */
+.shade{position:fixed;inset:0;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:.25s;z-index:10}
+.shade.open{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(620px,100vw);background:linear-gradient(180deg,#0a0f16,#070b11);border-left:1px solid var(--border2);
+  transform:translateX(102%);transition:transform .32s cubic-bezier(.2,.8,.2,1);z-index:11;display:flex;flex-direction:column;box-shadow:-30px 0 60px rgba(0,0,0,.5)}
+.drawer.open{transform:none}
+.dhead{display:flex;align-items:center;gap:12px;padding:20px 22px 14px;border-bottom:1px solid var(--border)}
+.dhead .t small{display:block;font:700 10px var(--mono);letter-spacing:.2em;color:var(--cyan2)}
+.dhead .t b{font-size:22px}
+.dhead .x{margin-left:auto;width:40px;height:40px;border-radius:10px;border:1px solid var(--border2);font-size:18px;color:var(--silver)}
+.dhead .x:hover{color:#fff;border-color:var(--red2)}
+.dbody{flex:1;overflow:auto;padding:16px 22px 24px}
+.tabs{display:flex;gap:6px;background:var(--icon);border:1px solid var(--border);border-radius:10px;padding:4px;margin-bottom:14px}
+.tabs button{flex:1;height:32px;border-radius:7px;font:700 11px var(--ui);letter-spacing:.06em;color:var(--silver)}
+.tabs button.on{background:var(--cyan3);color:#fff}
+.empty{color:var(--dim);text-align:center;padding:50px 10px;line-height:1.6}
+.empty .big{font-size:42px;display:block;margin-bottom:10px}
+.btn{height:40px;padding:0 16px;border-radius:9px;background:var(--metal);border:1px solid var(--border2);font-weight:700;font-size:13px;transition:.15s}
+.btn:hover{border-color:var(--cyan3);background:#182636}
+.btn.cy{background:var(--cyan3);border-color:var(--cyan)}.btn.cy:hover{background:#0080b8}
+.note{font-size:12px;color:var(--silver);background:var(--icon);border:1px solid var(--border);border-radius:10px;padding:10px 12px;line-height:1.55;margin:10px 0}
+
+/* classement */
+.podium{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:10px;align-items:end;margin:6px 0 14px}
+.pod{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px 8px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px}
+.pod.p1{border-color:#8a6a10;background:linear-gradient(180deg,rgba(255,209,102,.12),var(--card));padding-top:20px}
+.pod .medal{font-size:22px}.pod b{font-size:14px}.pod span{font:700 13px var(--mono);color:var(--gold)}
+.table .rrow{border-bottom:1px solid var(--border);border-radius:0;padding:9px 8px}
+.table .rrow.me{border-radius:9px}
+
+/* notifications */
+.nt{display:flex;gap:12px;padding:12px;border-radius:12px;background:var(--card);border:1px solid var(--border);margin-bottom:8px;transition:.15s;cursor:pointer;animation:in .3s both}
+.nt:hover{border-color:var(--cyan3)}
+.nt.unread{border-left:3px solid var(--red2)}
+.nt .ic{font-size:26px;flex:none}
+.nt b{font-size:14px}.nt p{font-size:12px;color:var(--silver);margin-top:3px;line-height:1.5}.nt time{font:11px var(--mono);color:var(--dim)}
+
+/* avent */
+.adv{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.cell{aspect-ratio:1/1.08;border-radius:12px;border:2px solid #1f6f43;background:#0f1f17;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:4px;position:relative;transition:.15s;cursor:pointer}
+.cell:hover{transform:translateY(-2px)}
+.cell b{font-size:22px}.cell small{font-size:15px;letter-spacing:-2px}
+.cell.lock{border-color:#1a242f;background:#0c1218;color:var(--dim);cursor:default}.cell.lock:hover{transform:none}
+.cell.got{border-color:#39d353;background:#0f2a1a}.cell.got::after{content:"✓";position:absolute;top:4px;right:7px;color:#39d353;font-weight:800}
+.cell.wait{border-color:var(--amber);background:#1b1410;animation:pulse 1.6s infinite}
+.cell.leg b{color:var(--gold)}
+@keyframes pulse{50%{box-shadow:0 0 0 4px rgba(255,176,32,.18)}}
+.reward{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.rw{display:flex;align-items:center;gap:8px;background:var(--icon);border:1px solid var(--border);border-radius:10px;padding:8px 10px}
+.rw i{font-style:normal;font-size:22px}.rw small{display:block;color:var(--silver);font-size:11px}.rw b{color:var(--gold)}
+.count{display:flex;gap:10px;margin:4px 0 14px}
+.cd{flex:1;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 12px}
+.cd small{font:700 9px var(--mono);letter-spacing:.15em;color:var(--silver)}.cd b{display:block;font:700 20px var(--mono);color:var(--gold);margin-top:2px}
+
+/* toasts & écran de chargement */
+.toasts{position:fixed;left:50%;bottom:52px;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:30}
+.toast{background:var(--panel);border:1px solid var(--border2);border-left:3px solid var(--cyan);padding:10px 16px;border-radius:9px;font-size:13px;animation:in .25s both;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.toast.err{border-left-color:var(--red2)}
+.demo{position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:4;background:rgba(255,176,32,.12);border:1px solid #5c3a08;color:var(--amber);
+  font:700 11px var(--mono);padding:6px 12px;border-radius:8px;display:none}
+.boot{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:50;transition:opacity .5s}
+.boot.gone{opacity:0;pointer-events:none}
+.boot div{font:800 28px var(--ui);letter-spacing:.35em;color:var(--cyan2)}
+.boot span{display:block;margin:14px auto 0;width:180px;height:3px;background:var(--border);border-radius:3px;overflow:hidden;position:relative}
+.boot span::after{content:"";position:absolute;inset:0;width:40%;background:var(--cyan);animation:load 1s ease-in-out infinite}
+@keyframes load{from{left:-40%}to{left:100%}}
+.skel{background:linear-gradient(90deg,var(--icon),#121c28,var(--icon));background-size:200% 100%;animation:sk 1.2s infinite;border-radius:10px;height:56px;margin-bottom:8px}
+@keyframes sk{to{background-position:-200% 0}}
+
+@media (max-width:980px){
+  body{overflow:auto}.app{height:auto;min-height:100%}
+  .main{grid-template-columns:1fr;padding:10px 18px}.side{overflow:visible}
+  .topbar{flex-wrap:wrap;height:auto}.chip{min-width:0}.ibtn{width:48px;height:48px;font-size:20px}
+  .play{width:100%}.adv{grid-template-columns:repeat(4,1fr)}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="boot" id="boot"><div>VORZAK<span></span></div></div>
+
+<div class="stage" aria-hidden="true">
+  <div class="sky"></div><div class="moon"></div>
+  <svg id="city" viewBox="0 0 1600 400" preserveAspectRatio="none"></svg>
+  <div class="fog"></div>
+  <canvas id="embers"></canvas>
+  <div class="scan"></div><div class="vignette"></div>
+</div>
+
+<div class="app">
+  <header class="topbar">
+    <button class="chip" id="chip" title="Compte">
+      <div id="chipAv"></div>
+      <div style="text-align:left"><div class="nm" id="chipName">INVITÉ</div><div class="st" id="chipSt">Cliquez pour vous connecter</div></div>
+    </button>
+    <div class="spacer"></div>
+    <button class="ibtn" data-page="notifs">🔔<span class="dot" id="notifDot"></span><span class="tip">Notifications</span></button>
+    <button class="ibtn" data-page="ranking">🏆<span class="tip">Classement</span></button>
+    <button class="ibtn" data-page="advent">🎄<span class="tip">Calendrier de l'Avent</span></button>
+    <button class="ibtn" data-page="event">⚔<span class="tip">Événement du mois</span></button>
+    <button class="ibtn" data-page="community">👥<span class="tip">Communauté</span></button>
+    <button class="ibtn" data-page="help">?<span class="tip">Aide</span></button>
+  </header>
+  <div class="demo" id="demoBar">APERÇU · DONNÉES FICTIVES</div>
+
+  <main class="main">
+    <section class="hero">
+      <h1 class="logo">VORZAK</h1>
+      <div class="sub">ALPHA v0.1 • ACCÈS ANTICIPÉ</div>
+      <p class="lead">Survis aux vagues de zombies, bâtis ta base, monte tes tourelles et grimpe au classement.
+        Ton compte Google te suit partout : launcher, jeu et ici.</p>
+      <div class="status"><i></i><span id="statusTxt">Serveurs opérationnels</span></div>
+      <div class="actions">
+        <a class="play" id="dl" href="#" rel="noopener">⬇ TÉLÉCHARGER</a>
+        <a class="ghost" id="discordBtn" href="#" target="_blank" rel="noopener">💬 REJOINDRE LE DISCORD →</a>
+      </div>
+      <div class="small">Windows 10 / 11 • Launcher <span id="lv"></span> • le launcher installe et met à jour le jeu automatiquement</div>
+    </section>
+
+    <aside class="side">
+      <div class="card" id="profileCard"></div>
+      <div class="card"><h3>ACTUALITÉS</h3><div class="news" id="news"></div></div>
+      <div class="card"><h3>TOP 5 · NIVEAU</h3><div class="mini-rank" id="miniRank"></div></div>
+    </aside>
+  </main>
+
+  <div class="ticker"><div class="tag">ACTUALITÉS</div><div class="rail"><div class="run" id="run"></div></div></div>
+  <footer class="foot"><span>AquaStudio</span><span id="footV"></span></footer>
+</div>
+
+<div class="shade" id="shade"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="dhead"><div class="t"><small id="dKick"></small><b id="dTitle"></b></div><button class="x" id="dClose" aria-label="Fermer">✕</button></div>
+  <div class="dbody" id="dBody"></div>
+</aside>
+<div class="toasts" id="toasts"></div>
+
+<script>
+"use strict";
+/* =====================================================================
+   CONFIGURATION — uniquement la clé PUBLIQUE (publishable) : la sécurité
+   est assurée par les règles RLS de Supabase. Ne jamais mettre ici de clé secrète.
+   ===================================================================== */
+const CFG = {
+  supabaseUrl: "https://ikzwavedrzfhawpgtcux.supabase.co",
+  supabaseKey: "sb_publishable_E800XBJl9xPlVQP4uSeA5g_ktD0sXS4",
+  discord: "https://discord.gg/KxKEzX65b6",
+  download: "https://github.com/Mukitest/VORZAK/releases/download/VORZAK/VORZAK_Launcher.exe",
+  launcherVersion: "0.9.10",
+  refreshMs: 60000
+};
+const GRADES = {1:["OWNER","#FF1717"],2:["CO-FONDATEUR","#D8D8D8"],3:["RESPONSABLE STAFF","#A020F0"],4:["ADMINISTRATEUR","#1769FF"],
+  5:["MODÉRATEUR","#00DDF5"],6:["VIP ÉLITE","#FF8C00"],7:["VIP","#FFD700"],8:["JOUEUR","#39FF14"]};
+const REWARD = {wood:["🪵","Bois"],stone:["🪨","Pierre"],iron_ore:["⛏","Minerai de fer"],coal:["⚫","Charbon"],metal:["⚙","Métal"],
+  food:["🍖","Nourriture"],meds:["💊","Médicaments"],fuel:["⛽","Essence"],ammo:["🔸","Munitions"],water:["💧","Eau"],money:["💰","Crédits"],
+  xp:["⭐","XP"],weapons:["🔫","Arme"],tools:["🛠","Outil"]};
+const ITEMS = {rifle:"Fusil",axe:"Hache",pickaxe:"Pioche"};
+const NTYPE = {annonce:["📢","Annonce"],avent:["🎄","Calendrier de l'Avent"],top1:["🏆","Nouveau Top 1"]};
+const CATS = [["niveau","NIVEAU","niveau"],["argent","PIÈCES","pieces"],["vagues","VAGUES","vagues"]];
+const EVCAT = {niveau:"⭐ Niveau",argent:"💰 Argent",vagues:"🌊 Vagues",zombies:"🧟 Zombies"};
+const DEFAULT_NEWS = ["OPÉRATION NUIT ROUGE : combats nocturnes sous visibilité réduite","ALPHA v0.1 • ACCÈS ANTICIPÉ : chaque retour d'opérateur compte",
+  "Signalez vos bugs et proposez vos idées sur le Discord de la communauté"];
+
+/* ---------- outils ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => Number(n || 0).toLocaleString("fr-FR");
+const store = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} }
+};
+function ago(iso){
+  const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+  if (s < 60) return "à l'instant"; if (s < 3600) return `il y a ${Math.floor(s/60)} min`;
+  if (s < 86400) return `il y a ${Math.floor(s/3600)} h`; return `il y a ${Math.floor(s/86400)} j`;
+}
+const dateFr = iso => new Date(iso).toLocaleString("fr-FR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+function countdown(sec){ sec = Math.max(0, Math.floor(sec)); const d = Math.floor(sec/86400), h = Math.floor(sec%86400/3600),
+  m = Math.floor(sec%3600/60), s = sec%60, p = x => String(x).padStart(2,"0"); return (d ? d+" j " : "") + `${p(h)}:${p(m)}:${p(s)}`; }
+function toast(t, err){ const d = document.createElement("div"); d.className = "toast" + (err ? " err" : ""); d.textContent = t;
+  $("#toasts").appendChild(d); setTimeout(() => d.remove(), 3600); }
+function avatar(name, url, px, ring){
+  const hue = [...String(name||"?")].reduce((a,c) => a + c.charCodeAt(0), 0) % 360;
+  const ini = esc(String(name||"?").replace(/[^A-Za-z0-9]/g,"").slice(0,2).toUpperCase() || "?");
+  const img = url && /^https:\/\//.test(url) ? `<img src="${esc(url)}" alt="" loading="lazy" onerror="this.remove()">` : "";
+  const bg = name === "?" ? "var(--metal)" : `hsl(${hue} 60% 32%)`;
+  return `<div class="av" style="width:${px}px;height:${px}px;font-size:${Math.round(px*.36)}px;background:${bg};--ring:${ring||"var(--cyan)"}">${ini}${img}</div>`;
+}
+
+/* ---------- Supabase (REST + connexion Google PKCE, sans bibliothèque) ---------- */
+let session = store.get("vz_session");
+let DEMO = new URLSearchParams(location.search).has("demo");
+const state = { profile:null, grade:null, notifs:[], annonces:[], board:{}, advent:null, event:null, skins:[] };
+
+async function api(path, {method="GET", body=null, auth=true} = {}){
+  const h = {apikey: CFG.supabaseKey, "Content-Type": "application/json"};
+  if (auth && session) { await refreshIfNeeded(); h.Authorization = "Bearer " + session.access_token; }
+  const r = await fetch(CFG.supabaseUrl + path, {method, headers:h, body: body ? JSON.stringify(body) : null});
+  if (r.status === 401 && auth && session) { session = null; store.del("vz_session"); renderAll(); throw new Error("Session expirée : reconnecte-toi."); }
+  if (!r.ok) { let m = r.statusText; try { const j = await r.json(); m = j.message || j.msg || j.error_description || m; } catch(e){} throw new Error(m); }
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+const rpc = (fn, args={}) => api("/rest/v1/rpc/" + fn, {method:"POST", body:args});
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const here = () => location.origin + location.pathname;
+
+async function login(){
+  if (DEMO) { toast("Aperçu : la connexion est désactivée."); return; }
+  if (!window.crypto || !crypto.subtle) { toast("Ouvre cette page via https:// pour te connecter.", true); return; }
+  const v = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  const c = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)));
+  store.set("vz_verifier", v);
+  location.href = CFG.supabaseUrl + "/auth/v1/authorize?" + new URLSearchParams({provider:"google", redirect_to:here(), code_challenge:c, code_challenge_method:"s256"});
+}
+function saveSession(j){
+  session = {access_token:j.access_token, refresh_token:j.refresh_token, expires_at:(j.expires_at || Math.floor(Date.now()/1000) + (j.expires_in||3600)), user:j.user};
+  store.set("vz_session", session);
+}
+async function handleRedirect(){
+  const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
+  try {
+    if (q.get("code")) {
+      const r = await fetch(CFG.supabaseUrl + "/auth/v1/token?grant_type=pkce", {method:"POST", headers:{apikey:CFG.supabaseKey,"Content-Type":"application/json"},
+        body: JSON.stringify({auth_code:q.get("code"), code_verifier:store.get("vz_verifier")})});
+      const j = await r.json(); if (!r.ok) throw new Error(j.msg || j.error_description || "connexion refusée"); saveSession(j); toast("Connecté ✓");
+    } else if (h.get("access_token")) {
+      saveSession({access_token:h.get("access_token"), refresh_token:h.get("refresh_token"), expires_in:+h.get("expires_in")||3600});
+      session.user = await api("/auth/v1/user"); store.set("vz_session", session); toast("Connecté ✓");
+    } else if (q.get("error_description")) throw new Error(q.get("error_description"));
+  } catch(e) { toast("Connexion impossible : " + e.message, true); }
+  store.del("vz_verifier");
+  if (q.get("code") || h.get("access_token") || q.get("error")) history.replaceState(null, "", here() + (DEMO ? "?demo" : ""));
+}
+async function refreshIfNeeded(){
+  if (!session || session.expires_at - Date.now()/1000 > 60) return;
+  const r = await fetch(CFG.supabaseUrl + "/auth/v1/token?grant_type=refresh_token", {method:"POST",
+    headers:{apikey:CFG.supabaseKey,"Content-Type":"application/json"}, body: JSON.stringify({refresh_token:session.refresh_token})});
+  if (!r.ok) { session = null; store.del("vz_session"); return; }
+  const user = session.user; saveSession(await r.json()); if (!session.user) session.user = user; store.set("vz_session", session);
+}
+async function logout(){
+  try { await api("/auth/v1/logout?scope=local", {method:"POST"}); } catch(e){}
+  session = null; store.del("vz_session"); Object.assign(state, {profile:null, grade:null, notifs:[], advent:null, event:null, skins:[], board:{}});
+  closeDrawer(); renderAll(); toast("Déconnecté.");
+}
+const logged = () => DEMO || !!session;
+
+/* ---------- chargement des données (chaque bloc est indépendant : une table absente ne casse rien) ---------- */
+async function safe(fn){ try { return await fn(); } catch(e){ console.warn(e); return undefined; } }
+async function loadAll(){
+  if (DEMO) { demoData(); renderAll(); return; }
+  if (!session) { renderAll(); return; }
+  const uid = session.user && session.user.id;
+  await Promise.all([
+    safe(async () => { const r = await api(`/rest/v1/profiles?id=eq.${uid}&select=id,username,avatar_url`); state.profile = r && r[0] || null; }),
+    safe(async () => { const r = await api(`/rest/v1/joueur_role?user_id=eq.${uid}&select=role_id`); state.grade = r && r[0] ? r[0].role_id : 8; }),
+    safe(async () => { state.annonces = await rpc("get_announcements", {p_limit:5}) || []; }),
+    safe(async () => { state.notifs = await rpc("notif_list", {p_limit:30}) || []; }),
+    safe(async () => { state.board.niveau = await rpc("get_leaderboard", {p_category:"niveau", p_limit:50, p_offset:0}) || []; }),
+    safe(async () => { state.advent = await rpc("advent_state"); if (state.advent) state.advent._at = Date.now(); }),
+    safe(async () => { state.event = await rpc("event_state"); state.event._at = Date.now(); }),
+    safe(async () => { state.skins = await rpc("event_my_skins") || []; }),
+  ]);
+  renderAll();
+}
+async function loadBoard(cat){
+  if (DEMO || !session || state.board[cat]) return;
+  state.board[cat] = await safe(() => rpc("get_leaderboard", {p_category:cat, p_limit:50, p_offset:0})) || [];
+}
+
+/* ---------- rendu principal ---------- */
+function gradeOf(){ return GRADES[state.grade || 8] || GRADES[8]; }
+function myName(){ return (state.profile && state.profile.username) || (session && session.user && (session.user.user_metadata||{}).full_name) || "Opérateur"; }
+function myAvatar(){ return (state.profile && state.profile.avatar_url) || (session && session.user && (session.user.user_metadata||{}).avatar_url); }
+function myRow(cat="niveau"){ return (state.board[cat] || []).find(r => r.is_me); }
+
+function renderAll(){
+  $("#demoBar").style.display = DEMO ? "block" : "none";
+  const [gn, gc] = gradeOf();
+  if (logged()) {
+    $("#chipAv").innerHTML = avatar(myName(), myAvatar(), 44, gc);
+    $("#chipName").textContent = myName();
+    $("#chipSt").textContent = "● OPÉRATEUR CONNECTÉ"; $("#chipSt").className = "st on";
+  } else {
+    $("#chipAv").innerHTML = avatar("?", null, 44, "var(--border2)");
+    $("#chipName").textContent = "INVITÉ"; $("#chipSt").textContent = "Cliquez pour vous connecter"; $("#chipSt").className = "st";
+  }
+  renderProfileCard(); renderNews(); renderMiniRank(); renderTicker(); renderBadge();
+  if (openPage) renderPage(openPage);
+}
+function renderProfileCard(){
+  const el = $("#profileCard");
+  if (!logged()) {
+    el.innerHTML = `<h3>MON COMPTE</h3><div class="prof">${avatar("?", null, 58, "var(--border2)")}
+      <div><b style="font-size:16px">Connecte-toi</b><div style="color:var(--silver);font-size:12px;margin-top:3px;line-height:1.5">Ton classement, tes notifications,
+      ton calendrier de l'Avent et tes skins d'événement.</div></div></div>
+      <div style="padding:0 16px 16px;display:flex;gap:8px"><button class="btn cy" style="flex:1" onclick="login()">Se connecter avec Google</button>
+      <button class="btn" onclick="startDemo()">Aperçu</button></div>`;
+    return;
+  }
+  const [gn, gc] = gradeOf(), me = myRow() || {};
+  el.innerHTML = `<h3>MON COMPTE</h3><div class="prof">${avatar(myName(), myAvatar(), 58, gc)}
+    <div style="min-width:0"><b style="font-size:18px">${esc(myName())}</b><br>
+    <span class="grade" style="color:${gc};background:${gc}22;border:1px solid ${gc}55">${esc(gn)}</span>
+    ${me.rank ? `<span style="font:700 12px var(--mono);color:var(--silver);margin-left:8px">#${me.rank} au classement</span>` : ""}</div>
+    <button class="btn" style="margin-left:auto;height:34px;font-size:12px" onclick="${DEMO ? "stopDemo()" : "logout()"}" title="Se déconnecter">⏻</button></div>
+    <div class="stats"><div class="stat"><b style="color:var(--gold)">${fmt(me.niveau||1)}</b><span>NIVEAU</span></div>
+    <div class="stat"><b>${fmt(me.pieces)}</b><span>PIÈCES</span></div><div class="stat"><b style="color:var(--cyan2)">${fmt(me.vagues)}</b><span>VAGUES</span></div>
+    <div class="stat"><b style="color:var(--red2)">${fmt(me.zombies)}</b><span>ZOMBIES</span></div></div>`;
+}
+function renderNews(){
+  const el = $("#news"), list = state.annonces || [];
+  if (!list.length) { el.innerHTML = `<div class="nitem"><div class="tx"><b>Bienvenue sur VORZAK</b><p>${logged() ? "Aucune annonce pour le moment." :
+    "Connecte-toi pour voir les annonces de l'équipe."}</p></div></div>`; return; }
+  el.innerHTML = list.map((a,i) => `<div class="nitem" style="animation-delay:${i*60}ms">${a.image_url && /^https:\/\//.test(a.image_url) ?
+    `<div class="img" style="background-image:url('${esc(a.image_url)}')"></div>` : ""}<div class="tx"><b>${esc(a.titre)}</b><p>${esc(a.texte)}</p></div></div>`).join("");
+}
+function renderMiniRank(){
+  const el = $("#miniRank"), rows = (state.board.niveau || []).slice(0,5);
+  if (!rows.length) { el.innerHTML = `<div class="empty" style="padding:18px">${logged() ? "Classement indisponible." : "Connecte-toi pour voir le classement."}</div>`; return; }
+  const me = myRow();
+  el.innerHTML = rows.map(r => rankRow(r, "niveau")).join("") + (me && me.rank > 5 ? `<div style="text-align:center;color:var(--dim)">⋯</div>` + rankRow(me, "niveau") : "");
+}
+function rankRow(r, key){
+  const medal = {1:"🥇",2:"🥈",3:"🥉"}[r.rank];
+  return `<div class="rrow ${r.is_me ? "me" : ""}"><span class="n">${medal || r.rank}</span>${avatar(r.pseudo, r.avatar_url, 30)}
+    <span class="p">${esc(r.pseudo)}${r.is_me ? " <small style='color:var(--cyan2)'>(toi)</small>" : ""}</span><span class="v">${fmt(r[key])}</span></div>`;
+}
+function renderTicker(){
+  const items = (state.annonces || []).map(a => a.titre).concat(DEFAULT_NEWS);
+  const html = items.map(t => `<span>${esc(t)}</span>`).join("");
+  const run = $("#run"); run.innerHTML = html + html; run.style.animationDuration = Math.max(25, items.join(" ").length / 6) + "s";
+}
+function unread(){ return (state.notifs || []).filter(n => !n.lue).length; }
+function renderBadge(){ const n = unread(), d = $("#notifDot"); d.textContent = n > 99 ? "99+" : n; d.classList.toggle("show", n > 0); }
+
+/* ---------- pages (panneau latéral, comme les pages du launcher) ---------- */
+let openPage = null, rankCat = "niveau", adventSel = null;
+const PAGES = {
+  notifs:["CLOCHE","Notifications"], ranking:["COMPÉTITION","Classement"], advent:["ÉVÉNEMENT","Calendrier de l'Avent"],
+  event:["SAISON","Événement du mois"], community:["COMMUNAUTÉ","Rejoins les opérateurs"], help:["AIDE","Questions fréquentes"], account:["PROFIL","Mon compte"]
+};
+function openDrawer(p){
+  openPage = p; $("#dKick").textContent = PAGES[p][0]; $("#dTitle").textContent = PAGES[p][1];
+  document.querySelectorAll(".ibtn").forEach(b => b.classList.toggle("active", b.dataset.page === p));
+  $("#drawer").classList.add("open"); $("#shade").classList.add("open"); $("#drawer").setAttribute("aria-hidden","false");
+  renderPage(p);
+}
+function closeDrawer(){
+  openPage = null; $("#drawer").classList.remove("open"); $("#shade").classList.remove("open"); $("#drawer").setAttribute("aria-hidden","true");
+  document.querySelectorAll(".ibtn").forEach(b => b.classList.remove("active"));
+}
+const needLogin = what => `<div class="empty"><span class="big">🔒</span>Connecte-toi pour voir ${what}.<br><br>
+  <button class="btn cy" onclick="login()">Se connecter avec Google</button> <button class="btn" onclick="startDemo()">Voir un aperçu</button></div>`;
+function renderPage(p){
+  const b = $("#dBody");
+  const pages = {notifs:pNotifs, ranking:pRanking, advent:pAdvent, event:pEvent, community:pCommunity, help:pHelp, account:pAccount};
+  b.innerHTML = pages[p]();
+}
+function pNotifs(){
+  if (!logged()) return needLogin("tes notifications");
+  const list = state.notifs || [];
+  if (!list.length) return `<div class="empty"><span class="big">🔕</span>Aucune notification sur les 30 derniers jours.</div>`;
+  return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><span style="color:var(--silver);font-size:13px">
+    ${unread()} non lue(s)</span><button class="btn" onclick="markAll()" ${unread() ? "" : "disabled"}>✓ Tout marquer comme lu</button></div>` +
+    list.map((n,i) => { const [ic, lab] = NTYPE[n.type] || ["🔔", n.type];
+      return `<div class="nt ${n.lue ? "" : "unread"}" style="animation-delay:${i*30}ms" onclick="markRead(${Number(n.id)})"><span class="ic">${ic}</span>
+      <div style="flex:1"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(n.titre)}</b><time>${ago(n.cree_le)}</time></div>
+      <p>${esc(n.message)}</p><time>${esc(lab)} · ${dateFr(n.cree_le)}</time></div></div>`; }).join("");
+}
+async function markRead(id){
+  const n = state.notifs.find(x => x.id === id); if (!n || n.lue) return;
+  n.lue = true; renderBadge(); renderPage("notifs");
+  if (!DEMO) await safe(() => rpc("notif_mark_read", {p_id:id}));
+}
+async function markAll(){
+  state.notifs.forEach(n => n.lue = true); renderBadge(); renderPage("notifs");
+  if (!DEMO) await safe(() => rpc("notif_mark_all_read"));
+  toast("Toutes les notifications sont lues.");
+}
+function pRanking(){
+  if (!logged()) return needLogin("le classement");
+  const key = CATS.find(c => c[0] === rankCat)[2], rows = state.board[rankCat];
+  let h = `<div class="tabs">${CATS.map(c => `<button class="${c[0] === rankCat ? "on" : ""}" onclick="setCat('${c[0]}')">${c[1]}</button>`).join("")}</div>`;
+  if (!rows) return h + `<div class="skel"></div>`.repeat(6);
+  if (!rows.length) return h + `<div class="empty"><span class="big">🏆</span>Le classement est vide pour l'instant.</div>`;
+  const top = [rows[1], rows[0], rows[2]];
+  h += `<div class="podium">${top.map((r,i) => r ? `<div class="pod ${i === 1 ? "p1" : ""}"><span class="medal">${["🥈","🥇","🥉"][i]}</span>
+    ${avatar(r.pseudo, r.avatar_url, i === 1 ? 64 : 50, ["#D8D8D8","#FFD700","#cd7f32"][i])}<b>${esc(r.pseudo)}</b><span>${fmt(r[key])}</span></div>` : "<div></div>").join("")}</div>`;
+  h += `<div class="table">${rows.slice(3).map(r => rankRow(r, key)).join("")}</div>`;
+  const me = rows.find(r => r.is_me);
+  h += me ? `<div class="note">Tu es <b style="color:var(--cyan2)">#${me.rank}</b> sur ${fmt(me.total || rows.length)} joueur(s) dans cette catégorie.</div>`
+          : `<div class="note">Joue une partie pour apparaître dans le classement.</div>`;
+  return h;
+}
+async function setCat(c){ rankCat = c; renderPage("ranking"); await loadBoard(c); if (openPage === "ranking") renderPage("ranking"); }
+function adventLocal(){
+  // même horloge que le serveur : Paris. Sert seulement au compte à rebours entre deux lectures.
+  const a = state.advent; if (!a) return null;
+  const left = Math.max(0, (a.restantes || 0) - (Date.now() - (a._at || Date.now())) / 1000);
+  return {...a, left};
+}
+function pAdvent(){
+  if (!logged()) return needLogin("ton calendrier de l'Avent");
+  const a = adventLocal();
+  if (!a) return `<div class="empty"><span class="big">🎄</span>Le calendrier n'est pas disponible pour le moment.</div>`;
+  const got = new Set((a.jours_reclames || []).map(Number)), ouv = a.ouvertes || 0;
+  const wait = [...Array(ouv)].map((_,i) => i+1).filter(d => !got.has(d));
+  let h = `<div class="count"><div class="cd"><small>CASES OUVERTES</small><b style="color:#39d353">${ouv} / 24</b></div>
+    <div class="cd"><small>PROCHAINE CASE DANS</small><b id="advCd">${a.left ? countdown(a.left) : (ouv >= 24 ? "terminé" : "—")}</b></div>
+    <div class="cd"><small>RÉCUPÉRÉES</small><b style="color:var(--cyan2)">${got.size}</b></div></div>`;
+  if (wait.length) h += `<div class="note" style="border-color:#5c3a08;color:var(--amber)">🎁 ${wait.length} case(s) t'attendent : ${wait.join(", ")}. Lance le jeu pour les récupérer !</div>`;
+  h += `<div class="adv">` + [...Array(24)].map((_,i) => { const d = i+1, open = d <= ouv, rew = (a.recompenses || {})[d] || {};
+    const icons = Object.keys(rew).slice(0,3).map(k => (REWARD[k] || ["🎁"])[0]).join("");
+    const cls = !open ? "lock" : got.has(d) ? "got" : "wait";
+    return `<div class="cell ${cls} ${d >= 23 ? "leg" : ""}" ${open ? `onclick="pickDay(${d})"` : ""} title="Case ${d}"><b>${d}</b><small>${open ? icons : "🔒"}</small></div>`; }).join("") + `</div>`;
+  if (adventSel && adventSel <= ouv) {
+    const rew = (a.recompenses || {})[adventSel] || {};
+    h += `<h4 style="margin:18px 0 0;font-size:16px">Case ${adventSel} ${adventSel >= 23 ? "✨" : ""} — ${got.has(adventSel) ? "<span style='color:#39d353'>récupérée ✓</span>" :
+      "<span style='color:var(--amber)'>à récupérer dans le jeu</span>"}</h4><div class="reward">` +
+      Object.entries(rew).map(([k,v]) => { const [ic, lab] = REWARD[k] || ["🎁", k];
+        return `<div class="rw"><i>${ic}</i><div><small>${esc(lab)}</small><b>${Array.isArray(v) ? esc(v.map(x => ITEMS[x] || x).join(", ")) : fmt(v)}</b></div></div>`; }).join("") + `</div>`;
+  }
+  h += `<div class="note">La case du jour s'ouvre à minuit (heure de Paris), du 1er au 24 décembre. Tu as jusqu'au 31 janvier pour récupérer les cases en retard.
+    Les récompenses se récupèrent dans le jeu pour arriver directement dans ton monde.</div>`;
+  return h;
+}
+function pickDay(d){ adventSel = adventSel === d ? null : d; renderPage("advent"); }
+function pEvent(){
+  if (!logged()) return needLogin("l'événement du mois");
+  const e = state.event;
+  if (!e) return `<div class="empty"><span class="big">⚔</span>L'événement n'est pas disponible pour le moment.</div>`;
+  const el = (Date.now() - (e._at || Date.now())) / 1000;
+  const [y, m] = String(e.saison || "").split("-");
+  const mois = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"][(+m||1)-1];
+  const chip = e.validee ? ["✓ GAGNANTS VALIDÉS","#39d353"] : e.verrouille ? ["🔒 CLASSEMENT VERROUILLÉ","#ffb020"] : ["● CLASSEMENT OUVERT","#39ff14"];
+  let h = `<div class="card" style="padding:16px;background:linear-gradient(135deg,#120d1d,#0d141d);border-color:#3a2470">
+    <small style="font:700 10px var(--mono);letter-spacing:.2em;color:#b25cff">SAISON</small>
+    <div style="font-size:26px;font-weight:800;margin:2px 0 8px">🏆 ${esc(mois.charAt(0).toUpperCase() + mois.slice(1))} ${esc(y)}</div>
+    <span class="grade" style="color:${chip[1]};background:${chip[1]}22;border:1px solid ${chip[1]}55">${chip[0]}</span>
+    <p style="color:var(--silver);font-size:12px;margin-top:10px;line-height:1.6">Jours 1 à 29 : grimpe au classement. Le jour 30 le classement se fige et le Top 1 de chaque
+    catégorie (niveau, argent, vagues, zombies) gagne un skin d'arme exclusif du mois. Les skins gagnés sont à toi pour toujours.</p></div>
+    <div class="count" style="margin-top:12px"><div class="cd"><small>VERROU DANS</small><b id="evV">${countdown((e.secondes_avant_verrou||0) - el)}</b></div>
+    <div class="cd"><small>FIN DE SAISON DANS</small><b id="evF">${countdown((e.secondes_avant_fin||0) - el)}</b></div></div>
+    <h4 style="margin:6px 0 8px;font:700 10px var(--mono);letter-spacing:.2em;color:var(--cyan2)">MES SKINS D'ÉVÉNEMENT</h4>`;
+  const sk = state.skins || [];
+  h += sk.length ? sk.map(s => `<div class="nt" style="cursor:default"><span class="ic">🎨</span><div><b>${esc(EVCAT[s.categorie] || s.categorie)} · ${esc(s.saison)}</b>
+      <p>Top ${Number(s.rang)} avec ${fmt(s.score)} — gagné ${dateFr(s.attribue_le)}</p></div></div>`).join("")
+    : `<div class="empty" style="padding:24px"><span class="big">🎯</span>Aucun skin pour l'instant. Deviens Top 1 d'une catégorie avant le jour 30 !</div>`;
+  return h;
+}
+function pCommunity(){
+  return `<div class="card" style="padding:20px;text-align:center;background:linear-gradient(135deg,rgba(88,101,242,.18),var(--card));border-color:#3b3f8f">
+    <div style="font-size:44px">💬</div><b style="font-size:20px">Le Discord VORZAK</b>
+    <p style="color:var(--silver);font-size:13px;margin:8px 0 16px;line-height:1.6">Actualités, entraide, signalement de bugs, idées et événements :
+    tout se passe sur le Discord. Le rôle « Joueur » t'est donné automatiquement en arrivant.</p>
+    <a class="btn cy" style="display:inline-flex;align-items:center;background:#5865f2;border-color:#7983f5" href="${esc(CFG.discord)}" target="_blank" rel="noopener">REJOINDRE LE DISCORD →</a></div>
+    <div class="note">Pense à rester respectueux : le staff (modérateurs, administrateurs) veille au bon déroulement du serveur.</div>`;
+}
+function pHelp(){
+  const qa = [["Comment installer le jeu ?","Télécharge le launcher, lance-le : il installe VORZAK et le garde à jour tout seul."],
+    ["Windows bloque le fichier","Clique sur « Informations complémentaires » puis « Exécuter quand même ». Le jeu est en accès anticipé et pas encore signé."],
+    ["Comment me connecter ?","Avec ton compte Google, dans le launcher ou ici. C'est le même compte partout : ta progression te suit."],
+    ["Mes récompenses de l'Avent ?","Elles se récupèrent dans le jeu (menu principal). Les cases en retard restent récupérables jusqu'au 31 janvier."],
+    ["Un bug, une idée ?","Le Discord est l'endroit idéal : décris ce qui s'est passé et ajoute une capture si possible."]];
+  return qa.map(([q,a]) => `<details class="card" style="margin-bottom:8px;padding:12px 14px"><summary style="cursor:pointer;font-weight:700">${esc(q)}</summary>
+    <p style="color:var(--silver);font-size:13px;margin-top:8px;line-height:1.6">${esc(a)}</p></details>`).join("") +
+    `<a class="btn" style="display:inline-flex;align-items:center;margin-top:8px" href="${esc(CFG.discord)}" target="_blank" rel="noopener">DEMANDER DE L'AIDE SUR DISCORD →</a>`;
+}
+function pAccount(){
+  if (!logged()) return needLogin("ton compte");
+  const [gn, gc] = gradeOf(), me = myRow() || {};
+  return `<div style="text-align:center;padding:10px 0 16px">${avatar(myName(), myAvatar(), 96, gc).replace('class="av"','class="av" style="margin:0 auto"')}
+    <div style="font-size:24px;font-weight:800;margin-top:12px">${esc(myName())}</div>
+    <span class="grade" style="color:${gc};background:${gc}22;border:1px solid ${gc}55">${esc(gn)}</span>
+    ${session && session.user && session.user.email ? `<div style="color:var(--dim);font-size:12px;margin-top:8px">${esc(session.user.email)} · visible par toi seul</div>` : ""}</div>
+    <div class="stats" style="padding:0"><div class="stat"><b style="color:var(--gold)">${fmt(me.niveau||1)}</b><span>NIVEAU</span></div><div class="stat"><b>${fmt(me.pieces)}</b><span>PIÈCES</span></div>
+    <div class="stat"><b style="color:var(--cyan2)">${fmt(me.vagues)}</b><span>VAGUES</span></div><div class="stat"><b style="color:var(--red2)">${fmt(me.zombies)}</b><span>ZOMBIES</span></div></div>
+    ${state.profile && !state.profile.username ? `<div class="note" style="color:var(--amber)">Tu n'as pas encore de pseudo : choisis-le dans le launcher.</div>` : ""}
+    <div class="note">Ton pseudo et ta photo se modifient dans le launcher. Ton adresse e-mail n'est jamais affichée dans le classement.</div>
+    <button class="btn" style="width:100%;margin-top:8px;border-color:var(--red3)" onclick="${DEMO ? "stopDemo()" : "logout()"}">⏻ Se déconnecter</button>`;
+}
+
+/* ---------- aperçu (données fictives, rien n'est envoyé) ---------- */
+function demoData(){
+  const names = ["Mukil4n","K4rma","Nyx","DarkWolf","Viper_FR","Ghost_77","Tomate","Lyra","ZombieSlayer","Orion"];
+  const mk = (k, f) => names.map((p,i) => ({pseudo:p, niveau:40-i*3, pieces:120000-i*9300, vagues:80-i*6, zombies:15000-i*1200, is_me:p==="Viper_FR", total:names.length}))
+    .sort((a,b) => b[f]-a[f]).map((r,i) => ({...r, rank:i+1}));
+  state.profile = {username:"Viper_FR", avatar_url:null}; state.grade = 5;
+  state.board = {niveau:mk("niveau","niveau"), argent:mk("argent","pieces"), vagues:mk("vagues","vagues")};
+  state.annonces = [{titre:"🧟 Opération Nuit Rouge", texte:"Les vagues nocturnes sont plus rapides cette semaine. Renforce tes murs !"},
+                    {titre:"Mise à jour 0.1.4", texte:"Nouvelles tourelles fusionnables et skins de Noël."}];
+  const now = Date.now();
+  state.notifs = [{id:1,type:"avent",titre:"Nouvelle case disponible",message:"La case 18 du Calendrier de l'Avent Vorzak est disponible.",cree_le:new Date(now-5e7).toISOString(),lue:false},
+    {id:2,type:"top1",titre:"Nouveau Top 1 !",message:"🏆 Mukil4n est passé Top 1 ! — le 16/12/2026 à 21:14:03",cree_le:new Date(now-1.6e8).toISOString(),lue:false},
+    {id:3,type:"annonce",titre:"Maintenance ce soir",message:"Le serveur sera indisponible de 22h à 23h.",cree_le:new Date(now-2.6e8).toISOString(),lue:true}];
+  const rec = {}; const R = {1:{wood:30,food:10},2:{stone:25,water:10},3:{food:20,money:20},4:{coal:15,wood:20},5:{iron_ore:12,stone:15},6:{meds:2,food:10},7:{money:50},
+    8:{wood:40,stone:20},9:{ammo:20,food:10},10:{metal:3,coal:10},11:{food:25,water:20},12:{fuel:4,money:30},13:{iron_ore:15,coal:10},14:{meds:3,ammo:15},15:{money:75},
+    16:{metal:4,wood:30},17:{food:30,meds:2},18:{coal:20,iron_ore:10}};
+  Object.assign(rec, R);
+  state.advent = {annee:2026, ouvertes:18, restantes:36000, jours_reclames:[1,2,3,5,6,7,8,9,11,12,14,15,17], recompenses:rec, _at:now};
+  state.event = {saison:"2026-12", jour:18, verrouille:false, validee:false, secondes_avant_verrou:11*86400+36000, secondes_avant_fin:13*86400+36000, _at:now};
+  state.skins = [{saison:"2026-11", categorie:"vagues", rang:1, score:74, attribue_le:"2026-11-30T08:00:00Z"}];
+}
+function startDemo(){ DEMO = true; history.replaceState(null, "", here() + "?demo"); demoData(); renderAll(); toast("Aperçu avec des données fictives."); }
+function stopDemo(){ DEMO = false; history.replaceState(null, "", here()); Object.assign(state, {profile:null, grade:null, notifs:[], annonces:[], advent:null, event:null, skins:[], board:{}});
+  closeDrawer(); loadAll(); }
+
+/* ---------- décor : ville en ruines + braises (léger, en pause si l'onglet est caché) ---------- */
+function drawCity(){
+  const svg = $("#city"); let x = 0, back = "", front = "", rnd = s => { s = Math.sin(s) * 10000; return s - Math.floor(s); };
+  let i = 0; while (x < 1600) { const w = 40 + rnd(++i) * 90, h = 90 + rnd(i*3.1) * 210; back += `<rect x="${x}" y="${400-h}" width="${w}" height="${h}"/>`;
+    if (rnd(i*7) > .5) for (let k = 0; k < 6; k++) if (rnd(i*k+1.3) > .72) back += `<rect x="${x+6+rnd(k+i)*(w-14)}" y="${400-h+12+rnd(k*2+i)*(h-30)}" width="4" height="6" fill="#ff2a3f" opacity=".55"/>`;
+    x += w + rnd(i*5) * 10; }
+  x = 0; while (x < 1600) { const w = 60 + rnd(++i) * 120, h = 40 + rnd(i*2.3) * 120; front += `<rect x="${x}" y="${400-h}" width="${w}" height="${h}"/>`; x += w; }
+  svg.innerHTML = `<g fill="#0a0d14">${back}</g><g fill="#05070b">${front}</g>`;
+}
+function embers(){
+  const c = $("#embers"), g = c.getContext("2d"); let W, H, parts = [];
+  const resize = () => { W = c.width = innerWidth; H = c.height = innerHeight; parts = [...Array(Math.round(W/22))].map(() => spawn(true)); };
+  const spawn = init => ({x:Math.random()*W, y:init ? Math.random()*H : H+10, r:.6+Math.random()*1.8, v:.25+Math.random()*.7, d:Math.random()*6.28, a:.3+Math.random()*.6});
+  addEventListener("resize", resize); resize();
+  const loop = () => { if (!document.hidden) { g.clearRect(0,0,W,H);
+      for (const p of parts) { p.y -= p.v; p.d += .02; p.x += Math.sin(p.d) * .4; if (p.y < -10) Object.assign(p, spawn(false));
+        g.fillStyle = `rgba(255,${80+Math.floor(p.r*40)},70,${p.a * Math.min(1, p.y/H*1.6)})`; g.beginPath(); g.arc(p.x,p.y,p.r,0,6.28); g.fill(); } }
+    requestAnimationFrame(loop); };
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) loop();
+}
+
+/* ---------- démarrage ---------- */
+$("#dl").href = CFG.download; $("#discordBtn").href = CFG.discord;
+$("#lv").textContent = "v" + CFG.launcherVersion; $("#footV").textContent = "Launcher v" + CFG.launcherVersion;
+$("#chip").onclick = () => logged() ? openDrawer("account") : login();
+document.querySelectorAll(".ibtn").forEach(b => b.onclick = async () => {
+  const p = b.dataset.page; if (openPage === p) return closeDrawer(); openDrawer(p);
+  if (p === "ranking") { await loadBoard(rankCat); if (openPage === "ranking") renderPage("ranking"); }
+});
+$("#dClose").onclick = closeDrawer; $("#shade").onclick = closeDrawer;
+addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+setInterval(() => {   // comptes à rebours en direct
+  const a = adventLocal(), cd = $("#advCd"); if (a && cd) cd.textContent = a.left ? countdown(a.left) : (a.ouvertes >= 24 ? "terminé" : "—");
+  const e = state.event; if (e && $("#evV")) { const el = (Date.now() - e._at) / 1000;
+    $("#evV").textContent = countdown(e.secondes_avant_verrou - el); $("#evF").textContent = countdown(e.secondes_avant_fin - el); }
+  if (a && a.left === 0 && a.restantes > 0 && !DEMO && session && !a._reloading) { state.advent._reloading = true; safe(loadAll); }   // minuit : nouvelle case
+}, 1000);
+setInterval(() => { if (!document.hidden && session && !DEMO) { state.board = {}; loadAll(); } }, CFG.refreshMs);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && session && !DEMO) loadAll(); });
+
+drawCity(); embers();
+(async () => {
+  await handleRedirect();
+  await loadAll();
+  setTimeout(() => $("#boot").classList.add("gone"), 250);
+})();
+</script>
+</body>
+</html>
