@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ABHxL2ynPtrnBNcAKoMIMuW9Avp9F2BjjPtlF84KPAM='; style-src 'unsafe-inline'; img-src 'self' data: https:; connect-src https://ikzwavedrzfhawpgtcux.supabase.co; base-uri 'none'; form-action 'none'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-57PGzFwE2LBDWsqLM1p8i2hhsXwUWsqJXYxbQ2arBp8='; style-src 'unsafe-inline'; img-src 'self' data: https:; connect-src https://ikzwavedrzfhawpgtcux.supabase.co; base-uri 'none'; form-action 'none'; manifest-src 'self'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VORZAK — Espace joueur</title>
@@ -337,6 +337,7 @@ a{color:inherit;text-decoration:none}
 const CFG = Object.freeze({
   supabaseUrl: "https://ikzwavedrzfhawpgtcux.supabase.co",
   supabaseKey: "sb_publishable_E800XBJl9xPlVQP4uSeA5g_ktD0sXS4",
+  siteUrl: "https://mukitest.github.io/vorzak-web/",          // page officielle : Google ramène TOUJOURS ici après la connexion
   discord: "https://discord.gg/KxKEzX65b6",
   download: "https://github.com/Mukitest/VORZAK/releases/download/VORZAK/VORZAK_Launcher.exe",
   launcherVersion: "0.9.10",
@@ -429,20 +430,21 @@ async function api(path, {method="GET", body=null, auth=true} = {}){
 }
 const rpc = (fn, args={}) => api("/rest/v1/rpc/" + fn, {method:"POST", body:args});
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
-const here = () => location.origin + location.pathname;
+const SITE = new URL(CFG.siteUrl);
+const onSite = () => location.origin === SITE.origin && location.pathname.toLowerCase().startsWith(SITE.pathname.toLowerCase());
+const here = () => onSite() ? CFG.siteUrl : location.origin + location.pathname;   // adresse de retour = la page officielle
 
-function resetState(){ Object.assign(S, {me:null, profile:null, grade:8, notifs:[], annonces:[], board:{}, advent:null, event:null,
-  skins:[], worlds:[], wstats:{}, ranked:null, boardRow:null, mondes:{}, loaded:false}); }
-function dropSession(){ session = null; store.del("vz_session"); resetState(); renderAll(); }
+function dropSession(){ session = null; store.del("vz_session"); Object.assign(S, {me:null, profile:null, grade:8, notifs:[], board:{}, advent:null, event:null,
+  skins:[], worlds:[], wstats:{}, ranked:null, boardRow:null, mondes:{}, loaded:false}); renderAll(); }
 
 async function login(){
   if (DEMO) return toast("Aperçu : la connexion est désactivée. Quitte l'aperçu pour te connecter.");
-  if (location.protocol === "file:") return toast("Connexion impossible depuis un fichier ouvert sur ton PC : la page doit être en ligne (https://).", true);
-  if (!window.crypto || !crypto.subtle) return toast("Ouvre cette page en https:// pour te connecter.", true);
+  if (!onSite()) { location.assign(CFG.siteUrl + "?login=1"); return; }   // la connexion se fait toujours depuis la page officielle
+  if (!window.crypto || !crypto.subtle) return toast("Ton navigateur ne permet pas la connexion sécurisée.", true);
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-  store.set("vz_pending", {v:verifier, t:Date.now(), back:here()});
-  location.assign(CFG.supabaseUrl + "/auth/v1/authorize?" + new URLSearchParams({provider:"google", redirect_to:here(),
+  store.set("vz_pending", {v:verifier, t:Date.now()});
+  location.assign(CFG.supabaseUrl + "/auth/v1/authorize?" + new URLSearchParams({provider:"google", redirect_to:CFG.siteUrl,
     code_challenge:challenge, code_challenge_method:"s256"}));
 }
 function pendingLogin(){ const p = store.get("vz_pending"); if (!p || !p.v || Date.now() - p.t > CFG.loginTtlMs) { if (p) store.del("vz_pending"); return null; } return p; }
@@ -467,8 +469,9 @@ async function handleRedirect(){
   if (location.hash.includes("access_token")) {               // l'ancien mode « implicite » n'est pas accepté (jeton dans l'URL)
     history.replaceState(null, "", here()); toast("Connexion refusée : ancien mode de connexion. Clique à nouveau sur « Se connecter ».", true); return;
   }
-  const code = q.get("code"), err = q.get("error_description") || q.get("error");
-  if (code || err) history.replaceState(null, "", here() + (DEMO ? "?demo" : ""));   // le code disparaît tout de suite de l'adresse
+  const code = q.get("code"), err = q.get("error_description") || q.get("error"), wantLogin = q.has("login");
+  if (code || err || wantLogin) history.replaceState(null, "", here() + (DEMO ? "?demo" : ""));
+  if (wantLogin && !session && !code) { login(); return; }   // le code disparaît tout de suite de l'adresse
   if (err) return toast("Connexion annulée : " + err, true);
   if (code) { try { await exchangeCode(code); toast("Connecté ✓"); } catch(e) { toast("Connexion impossible : " + e.message, true); } }
 }
@@ -581,16 +584,7 @@ function renderAll(){
   if (openPage) renderPage(openPage, true);
 }
 function renderProfileCard(){
-  const el = $("#profileCard"), p = !logged() && !session ? pendingLogin() : null;
-  if (p) {   // retour de Google sur une mauvaise adresse (ex. localhost:3000) : on peut finir la connexion ici
-    el.innerHTML = `<h3>CONNEXION EN COURS</h3><div style="padding:12px 16px 16px">
-      <p class="hint">Si Google t'a renvoyé sur une autre page (par exemple <b>localhost:3000</b>), copie l'adresse complète de cet onglet et colle-la ici :</p>
-      <input id="pasteUrl" class="inp" placeholder="http://localhost:3000/?code=…" autocomplete="off" spellcheck="false">
-      <div style="display:flex;gap:8px;margin-top:8px"><button class="btn cy" style="flex:1" data-act="paste">Terminer la connexion</button>
-      <button class="btn" data-act="cancel-login">Annuler</button></div>
-      <p class="hint" style="margin-top:8px">Le code seul ne permet pas de se connecter : il ne fonctionne qu'avec le secret gardé dans ce navigateur, pendant 10 min.</p></div>`;
-    return;
-  }
+  const el = $("#profileCard");
   if (!logged()) {
     el.innerHTML = `<h3>MON COMPTE</h3><div class="prof">${iconAv(58)}
       <div><b style="font-size:16px">${session ? "Vérification…" : "Connecte-toi"}</b><div class="hint">Tes mondes, ton inventaire, ton classement,
@@ -895,7 +889,7 @@ function demoData(){
   S.boardRow = null; S.loaded = true;
 }
 function startDemo(){ DEMO = true; history.replaceState(null, "", here() + "?demo"); demoData(); renderAll(); toast("Aperçu avec des données fictives."); }
-function stopDemo(){ DEMO = false; history.replaceState(null, "", here()); resetState(); session = store.get("vz_session"); closeDrawer(); renderAll(); loadAll(); }
+function stopDemo(){ DEMO = false; history.replaceState(null, "", here()); dropSession(); session = store.get("vz_session"); closeDrawer(); loadAll(); }
 
 /* ---------- actions (délégation : aucun gestionnaire dans le HTML, compatible CSP stricte) ---------- */
 document.addEventListener("click", async ev => {
@@ -912,14 +906,6 @@ document.addEventListener("click", async ev => {
   else if (a === "world") { worldSel = t.dataset.id; worldTab = "res"; renderPage("worlds"); }
   else if (a === "worlds-back") { worldSel = null; renderPage("worlds"); }
   else if (a === "wtab") { if (["res","inv","obj","etat"].includes(t.dataset.tab)) { worldTab = t.dataset.tab; renderPage("worlds", true); } }
-  else if (a === "cancel-login") { store.del("vz_pending"); renderAll(); }
-  else if (a === "paste") {
-    const raw = ($("#pasteUrl").value || "").trim(); let code = "";
-    try { code = new URL(raw).searchParams.get("code") || ""; } catch(e) { code = (raw.match(/code=([0-9a-f-]{36})/i) || [])[1] || (UUID_RE.test(raw) ? raw : ""); }
-    if (!code) return toast("Adresse invalide : colle l'adresse complète qui contient « ?code= ».", true);
-    t.disabled = true;
-    try { await exchangeCode(code); toast("Connecté ✓"); await loadAll(); } catch(e) { toast("Connexion impossible : " + e.message, true); renderAll(); }
-  }
 });
 document.addEventListener("error", ev => { const el = ev.target; if (el && el.tagName === "IMG" && el.closest(".av")) el.remove();
   else if (el && el.tagName === "IMG" && el.classList.contains("img")) el.remove(); }, true);
